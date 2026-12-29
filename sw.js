@@ -1,5 +1,5 @@
-/* Cronómetro con muñeca v0.12: funciona sin internet */
-const CACHE = "crono-v0.12";
+/* Cronómetro con muñeca v0.13: funciona sin internet */
+const CACHE = "crono-v0.13";
 const FILES = ["./", "index.html", "muneca.js", "manifest.json", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

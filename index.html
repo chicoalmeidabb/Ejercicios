@@ -31,16 +31,24 @@ button{cursor:pointer;font-weight:600}
 #phase{text-align:center;font-weight:800;font-size:22px}
 #run{--c:var(--prep)}#run.work{--c:var(--work)}#run.rest,#run.end{--c:var(--rest)}
 #run .hero{border:4px solid var(--c)}#phase,#time{color:var(--c)}
-svg{width:100%;height:auto;display:block}
+#doll{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;width:100%;height:min(75vw,340px);display:flex;align-items:center;justify-content:center;text-align:center}
 .song{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .item{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
-.item .step b{width:56px}
+.item{font-size:15px}
+.item .step{min-height:36px}
+.item .step button{width:44px;min-height:36px;font-size:18px;padding:0}
+.item .step b{width:44px;font-size:16px}
+.item select,.item .song,.item .row button{min-height:40px}
+.thumb{width:92px;height:92px;flex:none;padding:0;overflow:hidden;background:var(--bg)}
+.thumb img{width:100%;height:100%;display:block}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.col select{width:100%}
 #song{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 </style>
 </head>
 <body>
 <main>
-<div class="row"><h1 class="grow">Mi cronómetro</h1><span class="mut">v0.2</span></div>
+<div class="row"><h1 class="grow">Mi cronómetro</h1><span class="mut">v0.9</span></div>
 
 <section id="setup" style="display:contents">
  <div class="card">
@@ -69,8 +77,9 @@ svg{width:100%;height:auto;display:block}
 </section>
 
 <div class="card">
- <svg id="doll" viewBox="0 0 320 240" role="img" aria-label="Muñeca haciendo ejercicio"></svg>
+ <div id="doll" role="img" aria-label="Muñeco haciendo ejercicio">Preparando la muñeca…</div>
  <div id="exName" style="text-align:center;font-weight:700"></div>
+ <div class="row"><button class="grow" id="girl" type="button">Chica</button><button class="grow" id="boy" type="button">Chico</button></div>
 </div>
 
 <div class="card" id="music" hidden>
@@ -84,40 +93,17 @@ svg{width:100%;height:auto;display:block}
  <button id="stop" type="button" hidden>Salir</button>
 </div>
 </main>
+<script src="muneca.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-/* poses: h cabeza, s hombros, p cadera, e codo, w mano, k rodilla, f pie */
-const P=(h,s,p,e1,w1,k1,f1,e2,w2,k2,f2)=>({h,s,p,e1,w1,k1,f1,e2:e2||[e1[0]-8,e1[1]],w2:w2||[w1[0]-8,w1[1]],k2:k2||[k1[0]-8,k1[1]],f2:f2||[f1[0]-8,f1[1]]});
-const EX={
-"Abdominales":[P([62,203],[90,208],[165,208],[72,184],[62,190],[208,160],[236,212]),P([116,138],[130,163],[165,208],[108,142],[114,124],[208,160],[236,212])],
-"Sentadillas":[P([162,46],[158,74],[156,135],[176,100],[196,106],[162,175],[160,213]),P([184,100],[169,122],[124,166],[202,128],[236,122],[182,170],[160,213])],
-"Zancadas":[P([160,46],[160,74],[160,132],[140,103],[157,128],[184,170],[194,213],[182,103],[165,128],[138,172],[122,213]),P([160,76],[160,104],[160,162],[140,133],[157,158],[206,166],[206,213],[182,133],[165,158],[140,205],[104,210])],
-"Flexiones":[P([246,130],[220,146],[160,171],[224,178],[224,212],[118,190],[76,210]),P([250,180],[222,189],[160,197],[192,180],[224,212],[118,204],[76,211])],
-"Plancha":[P([248,166],[222,176],[160,191],[222,212],[256,212],[118,201],[76,211]),P([248,163],[222,173],[160,186],[222,212],[256,212],[118,198],[76,211])],
-"Saltos de tijera":[P([160,48],[160,76],[160,136],[138,104],[132,134],[150,175],[146,213],[182,104],[188,134],[170,175],[174,213]),P([160,44],[160,72],[160,130],[126,56],[146,24],[132,168],[112,206],[194,56],[174,24],[188,168],[208,206])],
-"Rodillas arriba":[P([160,46],[158,74],[156,134],[138,104],[160,116],[196,136],[190,182],[182,96],[196,72],[156,175],[152,213]),P([160,46],[158,74],[156,134],[182,96],[196,72],[162,175],[160,213],[138,104],[160,116],[194,136],[186,182])],
-"Puente de glúteos":[P([62,205],[90,209],[155,207],[120,212],[152,213],[202,166],[214,212]),P([62,205],[90,209],[152,166],[120,212],[152,213],[208,158],[214,212])]
-};
-const line=(c,w,...pts)=>`<polyline points="${pts.join(' ')}" fill="none" stroke="var(${c})" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const dot=(c,p,r)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="var(${c})"/>`;
-function draw(name,t){
- const [a,b]=EX[name],q={};
- for(const k in a)q[k]=[0,1].map(i=>+(a[k][i]+(b[k][i]-a[k][i])*t).toFixed(1));
- const {h,s,p}=q,side=h[0]<s[0]?-1:1,lying=Math.abs(h[0]-s[0])>18;
- const tail=lying?[h[0]+side*12,h[1]-14]:[h[0]-19,h[1]+8];
- $('doll').innerHTML=`<line x1="30" y1="222" x2="290" y2="222" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/>`
- +line('--leg2',15,p,q.k2,q.f2)+dot('--acc',q.f2,9)+line('--skin',9,s,q.e2,q.w2)
- +line('--top',26,s,p)+line('--leg',17,p,q.k1,q.f1)+dot('--acc',q.f1,10)
- +line('--hair',10,h,tail)+dot('--hair',tail,8)+dot('--hair',[h[0],h[1]-3],18)+dot('--skin',[h[0]+2,h[1]+2],15)
- +dot('--hair',[h[0]+8,h[1]],2)+line('--skin',10,s,q.e1,q.w1)+dot('--skin',q.w1,6);
-}
-const names=Object.keys(EX);
+const names=Object.keys(EJ);
 const item=(ex,work=30,rest=15)=>({ex,work,rest,song:null});
 const cfg={prep:10,rounds:1,dir:'down',items:[item('Sentadillas',40,20),item('Puente de glúteos',30,15),item('Abdominales',25,10)]};
-let sel=0,picking=null,delArmed=false;
+let sel=0,picking=null,delArmed=false,chica=true,vista=null;
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 const say=t=>$('saveMsg').textContent=t;
+chica=read('crono.chica',true);
 /* canciones guardadas en el dispositivo (IndexedDB) */
 const mem=new Map();
 const dbp=new Promise((ok,no)=>{const r=indexedDB.open('crono',1);r.onupgradeneeded=()=>r.result.createObjectStore('songs');r.onsuccess=()=>ok(r.result);r.onerror=no});
@@ -143,21 +129,30 @@ function paint(){
   const c=document.createElement('div');c.className='item';
   const top=document.createElement('div');top.className='row';
   const s=document.createElement('select');s.className='grow';s.setAttribute('aria-label','Ejercicio '+(i+1));
-  names.forEach(n=>s.add(new Option(n,n)));s.value=it.ex;
-  s.onfocus=()=>sel=i;s.onchange=()=>{it.ex=s.value;sel=i;keep()};
-  top.append(s,button('↑','Subir',()=>move(i,-1)),button('↓','Bajar',()=>move(i,1)),button('✕','Quitar ejercicio',()=>{if(cfg.items.length>1){cfg.items.splice(i,1);sel=0;paint()}}));
+  GRUPOS.forEach((gn,k)=>{const og=document.createElement('optgroup');og.label=gn;names.filter(n=>EJ[n].g===k).forEach(n=>og.append(new Option(n,n)));s.append(og)});s.value=it.ex;
+  s.onfocus=()=>sel=i;s.onchange=()=>{it.ex=s.value;sel=i;paint()};
+  const th=button('','Ver '+it.ex+' en grande',()=>{sel=i;$('doll').scrollIntoView({behavior:'smooth',block:'center'})});th.className='thumb';
+  const im=document.createElement('img');im.alt='';im.dataset.i=i;th.append(im);
+  const col=document.createElement('div');col.className='col';const mv=document.createElement('div');mv.className='row';
+  [button('↑','Subir',()=>move(i,-1)),button('↓','Bajar',()=>move(i,1)),button('✕','Quitar ejercicio',()=>{if(cfg.items.length>1){cfg.items.splice(i,1);sel=0;paint()}})].forEach(b=>{b.classList.add('grow');mv.append(b)});
+  col.append(s,mv);top.append(th,col);
   const song=button('🎵 '+(it.song?it.song.name:'Elegir canción'),'Elegir canción',()=>{picking=it;sel=i;$('file').value='';$('file').click()});
   song.className='song';
   const sr=document.createElement('div');sr.className='row';sr.append(song);
   if(it.song)sr.append(button('✕','Quitar canción',()=>{it.song=null;paint()}));
-  c.append(top,stepper('Ejercicio (s)',it,'work',5,5,900),stepper('Pausa (s)',it,'rest',5,0,600),sr);
+  c.append(top);
+  if(EJ[it.ex]?.mancuerna){const mr=document.createElement('div');mr.className='row';
+   [1,2].forEach(n=>{const b=button(n===1?'1 mano':'2 manos','Pesas en '+n+(n===1?' mano':' manos'),()=>{it.manos=n;sel=i;paint()});b.className='grow'+((it.manos||2)===n?' on':'');mr.append(b)});c.append(mr)}
+  c.append(stepper('Ejercicio (s)',it,'work',5,5,900),stepper('Pausa (s)',it,'rest',5,0,600),sr);
   $('exList').append(c);
  });
  $('steppers').innerHTML='';
  $('steppers').append(stepper('Preparación (s)',cfg,'prep',5,0,60),stepper('Repetir la lista (veces)',cfg,'rounds',1,1,20));
  $('down').classList.toggle('on',cfg.dir==='down');$('up').classList.toggle('on',cfg.dir==='up');
- keep();
+ keep();dibujitos();
 }
+/* dibujo pequeño de cada ejercicio de la lista */
+function dibujitos(){document.querySelectorAll('.thumb img').forEach(im=>{const it=cfg.items[im.dataset.i],u=Muneca.foto(it.ex,chica,it.manos||2);if(u)im.src=u})}
 $('add').onclick=()=>{cfg.items.push(item(names[cfg.items.length%names.length]));sel=cfg.items.length-1;paint()};
 $('file').onchange=async e=>{
  const f=e.target.files[0],it=picking;if(!f||!it)return;
@@ -244,17 +239,28 @@ $('skip').onclick=()=>{if(pos<plan.length)enter(pos+1)};
 $('stop').onclick=()=>{running=false;audio.pause();awake(false);$('run').hidden=$('music').hidden=true;$('setup').style.display='contents';$('stop').hidden=$('skip').hidden=true;$('go').textContent='Empezar'};
 /* animación */
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+vista=null;let antes=0;
+function sexo(f){chica=f;write('crono.chica',f);$('girl').classList.toggle('on',f);$('boy').classList.toggle('on',!f);$('doll').setAttribute('aria-label',(f?'Muñeca':'Muñeco')+' haciendo ejercicio')}
+$('girl').onclick=()=>{sexo(true);dibujitos()};$('boy').onclick=()=>{sexo(false);dibujitos()};
+/* girar la figura deslizando el dedo (arriba y abajo sigue moviendo la pantalla) */
+let dedo=null;
+$('doll').onpointerdown=e=>{const n=$('exName').textContent.replace('Siguiente: ','');dedo={id:e.pointerId,x:e.clientX,v:vista??EJ[n]?.v??0};$('doll').setPointerCapture(e.pointerId)};
+$('doll').onpointermove=e=>{if(dedo&&e.pointerId===dedo.id)vista=dedo.v-(e.clientX-dedo.x)*.8};
+$('doll').onpointerup=$('doll').onpointercancel=()=>{dedo=null};
 function frame(ms){
+ requestAnimationFrame(frame);
+ if(ms-antes<32)return;antes=ms;
  const st=$('run').hidden?null:plan[pos];
  const name=cfg.items[st?st.i:Math.min(sel,cfg.items.length-1)].ex;
  const moving=!calm&&(!st?!plan.length||$('run').hidden:st.type==='work'&&running);
- const speed=name==='Plancha'?1400:/Saltos|Rodillas/.test(name)?350:800;
- draw(name,moving?(1-Math.cos(ms/speed*Math.PI))/2:0);
+ const it=cfg.items[st?st.i:Math.min(sel,cfg.items.length-1)];
+ Muneca.dibuja(name,moving?(1-Math.cos(ms/EJ[name].s*Math.PI))/2:0,chica,vista,it.manos||2);
  $('exName').textContent=st&&st.type!=='work'?'Siguiente: '+name:name;
- requestAnimationFrame(frame);
 }
 const draft=read('crono.borrador',null);if(draft?.items?.length)Object.assign(cfg,draft);
-paint();paintSaved(read('crono.ultima',''));$('name').value=read('crono.ultima','');requestAnimationFrame(frame);
+cfg.items.forEach(i=>{if(!EJ[i.ex])i.ex=names[0]});
+paint();paintSaved(read('crono.ultima',''));$('name').value=read('crono.ultima','');sexo(chica);
+setTimeout(()=>{$('doll').textContent='';Muneca.init($('doll'));dibujitos();requestAnimationFrame(frame)},60);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

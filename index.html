@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cronómetro con muñeca</title>
+<meta name="theme-color" content="#6b3fd4">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="claude:search" content="Cronómetro de intervalos tipo Tabata. Se programan trabajo, descanso y rondas, una muñeca animada hace cada ejercicio y suenan MP3 elegidos del dispositivo.">
+<style>
+:root{--bg:#f4f2f8;--card:#fff;--ink:#1c1830;--mut:#665f7d;--line:#ddd8ea;--acc:#6b3fd4;--acci:#fff;--work:#c2235f;--rest:#10795c;--prep:#9a5a00;--skin:#f0b58c;--hair:#4a2a1c;--leg:#32295c;--leg2:#221c40;--top:#e8437f}
+@media (prefers-color-scheme:dark){:root{--bg:#120f1c;--card:#1c1829;--ink:#efecf8;--mut:#a59ebd;--line:#332d47;--acc:#a98bff;--acci:#150f28;--work:#ff7aa8;--rest:#55d3ab;--prep:#f5b654;--leg:#6d61ad;--leg2:#4d447f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+button,select,input{font:inherit;color:inherit}
+button,select,input[type=text]{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px}
+button{cursor:pointer;font-weight:600}
+.main{background:var(--acc);color:var(--acci);border-color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center}
+.row>.grow{flex:1;min-width:0}
+.step button{width:52px;font-size:24px}
+.step b{width:70px;text-align:center;font-size:22px;font-variant-numeric:tabular-nums}
+.on{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.mut{color:var(--mut);font-size:14px}
+[hidden]{display:none!important}
+#time{font-size:clamp(84px,27vw,140px);font-weight:800;text-align:center;line-height:1;font-variant-numeric:tabular-nums}
+#phase{text-align:center;font-weight:800;font-size:22px}
+#run{--c:var(--prep)}#run.work{--c:var(--work)}#run.rest,#run.end{--c:var(--rest)}
+#run .hero{border:4px solid var(--c)}#phase,#time{color:var(--c)}
+svg{width:100%;height:auto;display:block}
+.song{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.item{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.item .step b{width:56px}
+#song{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<div class="row"><h1 class="grow">Mi cronómetro</h1><span class="mut">v0.2</span></div>
+
+<section id="setup" style="display:contents">
+ <div class="card">
+  <h2>Mis rutinas</h2>
+  <div class="row" id="savedRow"><select class="grow" id="saved" aria-label="Rutinas guardadas"></select><button id="loadR" type="button">Cargar</button><button id="delR" type="button">Borrar</button></div>
+  <div class="row"><input class="grow" type="text" id="name" placeholder="Nombre: Mañana piernas"><button id="saveR" type="button">Guardar</button></div>
+  <div class="mut" id="saveMsg" role="status"></div>
+ </div>
+ <div class="card">
+  <h2>Ejercicios</h2>
+  <div id="exList" style="display:flex;flex-direction:column;gap:10px"></div>
+  <button id="add" type="button">+ Añadir ejercicio</button>
+  <input type="file" id="file" accept="audio/*,.mp3" hidden>
+ </div>
+ <div class="card">
+  <h2>General</h2>
+  <div id="steppers"></div>
+  <div class="row"><button class="grow" id="down" type="button">Hacia atrás</button><button class="grow" id="up" type="button">Hacia delante</button></div>
+ </div>
+</section>
+
+<section id="run" hidden>
+ <div class="card hero">
+  <div id="phase"></div><div id="time"></div><div class="mut" id="round" style="text-align:center"></div>
+ </div>
+</section>
+
+<div class="card">
+ <svg id="doll" viewBox="0 0 320 240" role="img" aria-label="Muñeca haciendo ejercicio"></svg>
+ <div id="exName" style="text-align:center;font-weight:700"></div>
+</div>
+
+<div class="card" id="music" hidden>
+ <div id="song" class="mut"></div>
+ <button id="play" type="button">Música: pausa / seguir</button>
+</div>
+
+<div class="row" style="position:sticky;bottom:0;background:var(--bg);padding:8px 0">
+ <button class="main grow" id="go" type="button">Empezar</button>
+ <button id="skip" type="button" hidden>Saltar</button>
+ <button id="stop" type="button" hidden>Salir</button>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+/* poses: h cabeza, s hombros, p cadera, e codo, w mano, k rodilla, f pie */
+const P=(h,s,p,e1,w1,k1,f1,e2,w2,k2,f2)=>({h,s,p,e1,w1,k1,f1,e2:e2||[e1[0]-8,e1[1]],w2:w2||[w1[0]-8,w1[1]],k2:k2||[k1[0]-8,k1[1]],f2:f2||[f1[0]-8,f1[1]]});
+const EX={
+"Abdominales":[P([62,203],[90,208],[165,208],[72,184],[62,190],[208,160],[236,212]),P([116,138],[130,163],[165,208],[108,142],[114,124],[208,160],[236,212])],
+"Sentadillas":[P([162,46],[158,74],[156,135],[176,100],[196,106],[162,175],[160,213]),P([184,100],[169,122],[124,166],[202,128],[236,122],[182,170],[160,213])],
+"Zancadas":[P([160,46],[160,74],[160,132],[140,103],[157,128],[184,170],[194,213],[182,103],[165,128],[138,172],[122,213]),P([160,76],[160,104],[160,162],[140,133],[157,158],[206,166],[206,213],[182,133],[165,158],[140,205],[104,210])],
+"Flexiones":[P([246,130],[220,146],[160,171],[224,178],[224,212],[118,190],[76,210]),P([250,180],[222,189],[160,197],[192,180],[224,212],[118,204],[76,211])],
+"Plancha":[P([248,166],[222,176],[160,191],[222,212],[256,212],[118,201],[76,211]),P([248,163],[222,173],[160,186],[222,212],[256,212],[118,198],[76,211])],
+"Saltos de tijera":[P([160,48],[160,76],[160,136],[138,104],[132,134],[150,175],[146,213],[182,104],[188,134],[170,175],[174,213]),P([160,44],[160,72],[160,130],[126,56],[146,24],[132,168],[112,206],[194,56],[174,24],[188,168],[208,206])],
+"Rodillas arriba":[P([160,46],[158,74],[156,134],[138,104],[160,116],[196,136],[190,182],[182,96],[196,72],[156,175],[152,213]),P([160,46],[158,74],[156,134],[182,96],[196,72],[162,175],[160,213],[138,104],[160,116],[194,136],[186,182])],
+"Puente de glúteos":[P([62,205],[90,209],[155,207],[120,212],[152,213],[202,166],[214,212]),P([62,205],[90,209],[152,166],[120,212],[152,213],[208,158],[214,212])]
+};
+const line=(c,w,...pts)=>`<polyline points="${pts.join(' ')}" fill="none" stroke="var(${c})" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const dot=(c,p,r)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="var(${c})"/>`;
+function draw(name,t){
+ const [a,b]=EX[name],q={};
+ for(const k in a)q[k]=[0,1].map(i=>+(a[k][i]+(b[k][i]-a[k][i])*t).toFixed(1));
+ const {h,s,p}=q,side=h[0]<s[0]?-1:1,lying=Math.abs(h[0]-s[0])>18;
+ const tail=lying?[h[0]+side*12,h[1]-14]:[h[0]-19,h[1]+8];
+ $('doll').innerHTML=`<line x1="30" y1="222" x2="290" y2="222" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/>`
+ +line('--leg2',15,p,q.k2,q.f2)+dot('--acc',q.f2,9)+line('--skin',9,s,q.e2,q.w2)
+ +line('--top',26,s,p)+line('--leg',17,p,q.k1,q.f1)+dot('--acc',q.f1,10)
+ +line('--hair',10,h,tail)+dot('--hair',tail,8)+dot('--hair',[h[0],h[1]-3],18)+dot('--skin',[h[0]+2,h[1]+2],15)
+ +dot('--hair',[h[0]+8,h[1]],2)+line('--skin',10,s,q.e1,q.w1)+dot('--skin',q.w1,6);
+}
+const names=Object.keys(EX);
+const item=(ex,work=30,rest=15)=>({ex,work,rest,song:null});
+const cfg={prep:10,rounds:1,dir:'down',items:[item('Sentadillas',40,20),item('Puente de glúteos',30,15),item('Abdominales',25,10)]};
+let sel=0,picking=null,delArmed=false;
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const say=t=>$('saveMsg').textContent=t;
+/* canciones guardadas en el dispositivo (IndexedDB) */
+const mem=new Map();
+const dbp=new Promise((ok,no)=>{const r=indexedDB.open('crono',1);r.onupgradeneeded=()=>r.result.createObjectStore('songs');r.onsuccess=()=>ok(r.result);r.onerror=no});
+dbp.catch(()=>{});
+async function db(mode,fn){const d=await dbp;return new Promise((ok,no)=>{const t=d.transaction('songs',mode),r=fn(t.objectStore('songs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=no})}
+async function getSong(id){if(!mem.has(id)){try{const b=await db('readonly',st=>st.get(id));if(b)mem.set(id,b)}catch(e){}}return mem.get(id)}
+async function clean(){
+ const used=new Set([cfg,...Object.values(read('crono.rutinas',{}))].flatMap(r=>r.items.map(i=>i.song?.id)));
+ try{for(const k of await db('readonly',st=>st.getAllKeys()))if(!used.has(k))await db('readwrite',st=>st.delete(k))}catch(e){}
+}
+const keep=()=>write('crono.borrador',cfg);
+function stepper(label,obj,k,step,min,max){
+ const r=document.createElement('div');r.className='row step';
+ r.innerHTML=`<span class="grow">${label}</span><button type="button" aria-label="Menos ${label}">−</button><b>${obj[k]}</b><button type="button" aria-label="Más ${label}">+</button>`;
+ r.querySelectorAll('button').forEach((bt,i)=>bt.onclick=()=>{obj[k]=Math.min(max,Math.max(min,obj[k]+(i?step:-step)));paint()});
+ return r;
+}
+function button(text,label,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-label',label);b.onclick=fn;return b}
+function move(i,d){const j=i+d;if(j<0||j>=cfg.items.length)return;[cfg.items[i],cfg.items[j]]=[cfg.items[j],cfg.items[i]];sel=j;paint()}
+function paint(){
+ $('exList').innerHTML='';
+ cfg.items.forEach((it,i)=>{
+  const c=document.createElement('div');c.className='item';
+  const top=document.createElement('div');top.className='row';
+  const s=document.createElement('select');s.className='grow';s.setAttribute('aria-label','Ejercicio '+(i+1));
+  names.forEach(n=>s.add(new Option(n,n)));s.value=it.ex;
+  s.onfocus=()=>sel=i;s.onchange=()=>{it.ex=s.value;sel=i;keep()};
+  top.append(s,button('↑','Subir',()=>move(i,-1)),button('↓','Bajar',()=>move(i,1)),button('✕','Quitar ejercicio',()=>{if(cfg.items.length>1){cfg.items.splice(i,1);sel=0;paint()}}));
+  const song=button('🎵 '+(it.song?it.song.name:'Elegir canción'),'Elegir canción',()=>{picking=it;sel=i;$('file').value='';$('file').click()});
+  song.className='song';
+  const sr=document.createElement('div');sr.className='row';sr.append(song);
+  if(it.song)sr.append(button('✕','Quitar canción',()=>{it.song=null;paint()}));
+  c.append(top,stepper('Ejercicio (s)',it,'work',5,5,900),stepper('Pausa (s)',it,'rest',5,0,600),sr);
+  $('exList').append(c);
+ });
+ $('steppers').innerHTML='';
+ $('steppers').append(stepper('Preparación (s)',cfg,'prep',5,0,60),stepper('Repetir la lista (veces)',cfg,'rounds',1,1,20));
+ $('down').classList.toggle('on',cfg.dir==='down');$('up').classList.toggle('on',cfg.dir==='up');
+ keep();
+}
+$('add').onclick=()=>{cfg.items.push(item(names[cfg.items.length%names.length]));sel=cfg.items.length-1;paint()};
+$('file').onchange=async e=>{
+ const f=e.target.files[0],it=picking;if(!f||!it)return;
+ const id=Date.now().toString(36)+Math.random().toString(36).slice(2);
+ mem.set(id,f);it.song={id,name:f.name};paint();
+ try{await db('readwrite',st=>st.put(f,id));navigator.storage?.persist?.();say('')}catch(err){say('La canción no se ha podido guardar. Sonará solo hasta que cierres la app.')}
+};
+$('down').onclick=()=>{cfg.dir='down';paint()};$('up').onclick=()=>{cfg.dir='up';paint()};
+function paintSaved(pick){
+ const l=read('crono.rutinas',{});$('saved').innerHTML='';
+ Object.keys(l).forEach(n=>$('saved').add(new Option(n,n)));
+ if(pick)$('saved').value=pick;
+ $('savedRow').hidden=!Object.keys(l).length;
+}
+function load(n){const r=read('crono.rutinas',{})[n];if(!r)return;Object.assign(cfg,structuredClone(r));sel=0;$('name').value=n;write('crono.ultima',n);paint()}
+$('saveR').onclick=()=>{
+ const n=$('name').value.trim();if(!n){say('Escribe un nombre.');return}
+ const l=read('crono.rutinas',{});l[n]=cfg;
+ if(write('crono.rutinas',l)){write('crono.ultima',n);say('Rutina guardada.');paintSaved(n);clean()}else say('Aquí no se puede guardar.');
+};
+$('loadR').onclick=()=>{load($('saved').value);say('Rutina cargada.')};
+$('saved').onchange=()=>{load($('saved').value);say('Rutina cargada.')};
+$('delR').onclick=()=>{
+ if(!delArmed){delArmed=true;$('delR').textContent='¿Seguro?';setTimeout(()=>{delArmed=false;$('delR').textContent='Borrar'},3000);return}
+ const l=read('crono.rutinas',{});delete l[$('saved').value];write('crono.rutinas',l);delArmed=false;$('delR').textContent='Borrar';paintSaved();say('Rutina borrada.');clean();
+};
+/* cronómetro y música */
+const audio=new Audio();audio.loop=true;let urls=new Map(),curSong=null;
+let ac,plan=[],pos=0,left=0,endAt=0,running=false,lastSec,lock,starting=false;
+function beep(f,d=.18){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.3;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+async function awake(on){try{if(on)lock=await navigator.wakeLock.request('screen');else await lock?.release()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(running&&!document.hidden)awake(true)});
+const playSong=()=>{if(curSong&&running)audio.play().catch(()=>{$('song').textContent='Toca «Música» para que suene'})};
+function setSong(s){
+ const url=s&&urls.get(s.id);
+ if(!url){audio.pause();curSong=null;$('song').textContent=s?'No encuentro la canción: elígela otra vez':'Este ejercicio no tiene canción';return}
+ if(curSong!==s.id){curSong=s.id;audio.src=url}
+ $('song').textContent='🎵 '+s.name;playSong();
+}
+$('play').onclick=()=>{if(!curSong)return;audio.paused?audio.play().catch(()=>{}):audio.pause()};
+function build(){
+ plan=[];if(cfg.prep)plan.push({type:'prep',dur:cfg.prep,i:0,r:0});
+ for(let r=0;r<cfg.rounds;r++)cfg.items.forEach((it,i)=>{
+  plan.push({type:'work',dur:it.work,i,r});
+  const last=r===cfg.rounds-1&&i===cfg.items.length-1;
+  if(it.rest&&!last){const n=(i+1)%cfg.items.length;plan.push({type:'rest',dur:it.rest,i:n,r:n?r:r+1,from:i})}
+ });
+}
+function enter(i,from){
+ pos=i;if(pos>=plan.length){running=false;audio.pause();awake(false);beep(1200,.8);show();return}
+ const st=plan[pos];left=st.dur*1000;endAt=(from??Date.now())+left;lastSec=null;
+ audio.volume=st.type==='work'?1:.35;
+ setSong(cfg.items[st.type==='rest'?st.from:st.i].song);
+ beep(st.type==='work'?900:600,.4);show();
+}
+function show(){
+ const st=plan[pos];
+ if(!st){$('run').className='end';$('phase').textContent='¡Terminado!';$('time').textContent='✓';$('round').textContent='';$('go').textContent='Repetir';$('skip').hidden=true;return}
+ $('run').className=st.type;
+ $('phase').textContent=(running?'':'En pausa · ')+{prep:'Prepárate',work:'Ejercicio',rest:'Pausa'}[st.type];
+ const sec=cfg.dir==='down'?Math.ceil(left/1000):Math.floor((st.dur*1000-left)/1000);
+ $('time').textContent=sec>=60?`${sec/60|0}:${String(sec%60).padStart(2,'0')}`:sec;
+ $('round').textContent=`Ejercicio ${st.i+1} de ${cfg.items.length}`+(cfg.rounds>1?` · vuelta ${st.r+1} de ${cfg.rounds}`:'');
+ $('go').textContent=running?'Pausa':'Seguir';$('skip').hidden=false;
+}
+setInterval(()=>{
+ if(!running)return;left=Math.max(0,endAt-Date.now());
+ const s=Math.ceil(left/1000);if(s!==lastSec&&s<=3&&s>0)beep(700);lastSec=s;
+ if(left<=0)enter(pos+1,endAt);else show();
+},100);
+$('go').onclick=async()=>{
+ if(starting)return;
+ try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+ if($('run').hidden||pos>=plan.length){
+  starting=true;
+  for(const it of cfg.items){const id=it.song?.id;if(id&&!urls.has(id)){const b=await getSong(id);if(b)urls.set(id,URL.createObjectURL(b))}}
+  starting=false;
+  build();curSong=null;$('setup').style.display='none';$('run').hidden=$('music').hidden=$('stop').hidden=false;running=true;
+  awake(true);enter(0);scrollTo(0,0);
+ }else if(running){running=false;left=endAt-Date.now();audio.pause();awake(false);show()}
+ else{running=true;endAt=Date.now()+left;playSong();awake(true);show()}
+};
+$('skip').onclick=()=>{if(pos<plan.length)enter(pos+1)};
+$('stop').onclick=()=>{running=false;audio.pause();awake(false);$('run').hidden=$('music').hidden=true;$('setup').style.display='contents';$('stop').hidden=$('skip').hidden=true;$('go').textContent='Empezar'};
+/* animación */
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function frame(ms){
+ const st=$('run').hidden?null:plan[pos];
+ const name=cfg.items[st?st.i:Math.min(sel,cfg.items.length-1)].ex;
+ const moving=!calm&&(!st?!plan.length||$('run').hidden:st.type==='work'&&running);
+ const speed=name==='Plancha'?1400:/Saltos|Rodillas/.test(name)?350:800;
+ draw(name,moving?(1-Math.cos(ms/speed*Math.PI))/2:0);
+ $('exName').textContent=st&&st.type!=='work'?'Siguiente: '+name:name;
+ requestAnimationFrame(frame);
+}
+const draft=read('crono.borrador',null);if(draft?.items?.length)Object.assign(cfg,draft);
+paint();paintSaved(read('crono.ultima',''));$('name').value=read('crono.ultima','');requestAnimationFrame(frame);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

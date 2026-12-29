@@ -48,7 +48,7 @@ button{cursor:pointer;font-weight:600}
 </head>
 <body>
 <main>
-<div class="row"><h1 class="grow">Mi cronómetro</h1><span class="mut">v0.10</span></div>
+<div class="row"><h1 class="grow">Mi cronómetro</h1><span class="mut">v0.12</span></div>
 
 <section id="setup" style="display:contents">
  <div class="card">
@@ -79,6 +79,8 @@ button{cursor:pointer;font-weight:600}
 <div class="card">
  <div id="doll" role="img" aria-label="Muñeco haciendo ejercicio">Preparando la muñeca…</div>
  <div id="exName" style="text-align:center;font-weight:700"></div>
+ <div id="musc" style="text-align:center"></div>
+ <div class="row"><button class="grow" id="voz" type="button"></button><button class="grow" id="verm" type="button"></button></div>
  <div class="row"><button class="grow" id="girl" type="button">Chica</button><button class="grow" id="boy" type="button">Chico</button></div>
 </div>
 
@@ -186,6 +188,29 @@ function beep(f,d=.18){if(!ac)return;const o=ac.createOscillator(),g=ac.createGa
 async function awake(on){try{if(on)lock=await navigator.wakeLock.request('screen');else await lock?.release()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(running&&!document.hidden)awake(true)});
 const playSong=()=>{if(curSong&&running)audio.play().catch(()=>{$('song').textContent='Toca «Música» para que suene'})};
+/* voz que anuncia el ejercicio (se puede quitar) */
+const tts=window.speechSynthesis;let voz=read('crono.voz',true),espera=null,hablando=null;
+const volumen=()=>plan[pos]?.type==='work'?1:.35;
+function calla(){clearTimeout(espera);hablando=null;tts?.cancel();audio.volume=volumen()}
+function di(texto){
+ calla();if(!voz||!tts)return;
+ espera=setTimeout(()=>{
+  const u=new SpeechSynthesisUtterance(texto);u.lang='es-ES';u.rate=.95;
+  const v=tts.getVoices(),es=v.find(a=>a.lang.replace('_','-')==='es-ES')||v.find(a=>a.lang.startsWith('es'));if(es)u.voice=es;
+  hablando=u;audio.volume=.12;
+  u.onend=u.onerror=()=>{if(hablando===u){hablando=null;audio.volume=volumen()}};
+  tts.speak(u);
+ },500);
+}
+function anuncia(st){
+ const n=cfg.items[st.i].ex;
+ if(st.type==='prep')di('Prepárate. '+n);
+ else if(st.type==='rest')di('Pausa. Siguiente: '+n);
+ else if(!pos||plan[pos-1].type==='work')di(n);
+}
+function pintaVoz(){$('voz').textContent=!tts?'Este móvil no tiene voz':voz?'🔊 Voz: sí':'🔇 Voz: no';$('voz').classList.toggle('on',!!tts&&voz);$('voz').disabled=!tts;$('voz').setAttribute('aria-pressed',voz)}
+$('voz').onclick=()=>{voz=!voz;write('crono.voz',voz);pintaVoz();if(!voz)calla();else di('Voz activada')};
+pintaVoz();
 function setSong(s){
  const url=s&&urls.get(s.id);
  if(!url){audio.pause();curSong=null;$('song').textContent=s?'No encuentro la canción: elígela otra vez':'Este ejercicio no tiene canción';return}
@@ -204,9 +229,10 @@ function build(){
 function enter(i,from){
  pos=i;if(pos>=plan.length){running=false;audio.pause();awake(false);beep(1200,.8);show();return}
  const st=plan[pos];left=st.dur*1000;endAt=(from??Date.now())+left;lastSec=null;
- audio.volume=st.type==='work'?1:.35;
+ audio.volume=volumen();
  setSong(cfg.items[st.type==='rest'?st.from:st.i].song);
  beep(st.type==='work'?900:600,.4);show();
+ if(st.type!=='work'||!pos||plan[pos-1].type==='work')anuncia(st);else if(!hablando)calla();
 }
 function show(){
  const st=plan[pos];
@@ -226,22 +252,33 @@ setInterval(()=>{
 $('go').onclick=async()=>{
  if(starting)return;
  try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+ if(voz&&tts&&!running)tts.speak(new SpeechSynthesisUtterance(''));
  if($('run').hidden||pos>=plan.length){
   starting=true;
   for(const it of cfg.items){const id=it.song?.id;if(id&&!urls.has(id)){const b=await getSong(id);if(b)urls.set(id,URL.createObjectURL(b))}}
   starting=false;
   build();curSong=null;$('setup').style.display='none';$('run').hidden=$('music').hidden=$('stop').hidden=false;running=true;
   awake(true);enter(0);scrollTo(0,0);
- }else if(running){running=false;left=endAt-Date.now();audio.pause();awake(false);show()}
+ }else if(running){running=false;left=endAt-Date.now();calla();audio.pause();awake(false);show()}
  else{running=true;endAt=Date.now()+left;playSong();awake(true);show()}
 };
 $('skip').onclick=()=>{if(pos<plan.length)enter(pos+1)};
-$('stop').onclick=()=>{running=false;audio.pause();awake(false);$('run').hidden=$('music').hidden=true;$('setup').style.display='contents';$('stop').hidden=$('skip').hidden=true;$('go').textContent='Empezar'};
+$('stop').onclick=()=>{calla();running=false;audio.pause();awake(false);$('run').hidden=$('music').hidden=true;$('setup').style.display='contents';$('stop').hidden=$('skip').hidden=true;$('go').textContent='Empezar'};
 /* animación */
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 vista=null;let antes=0;
 function sexo(f){chica=f;write('crono.chica',f);$('girl').classList.toggle('on',f);$('boy').classList.toggle('on',!f);$('doll').setAttribute('aria-label',(f?'Muñeca':'Muñeco')+' haciendo ejercicio')}
 $('girl').onclick=()=>{sexo(true);dibujitos()};$('boy').onclick=()=>{sexo(false);dibujitos()};
+/* músculos que trabajan: se pueden ver u ocultar */
+let musculos=read('crono.musculos',true),rotulo='';
+function pintaVer(){$('verm').textContent=musculos?'💪 Músculos: sí':'💪 Músculos: no';$('verm').classList.toggle('on',musculos);$('verm').setAttribute('aria-pressed',musculos);rotulo='-'}
+$('verm').onclick=()=>{musculos=!musculos;write('crono.musculos',musculos);pintaVer()};
+pintaVer();
+function escribe(name){
+ const clave=musculos?name:'';if(clave===rotulo)return;rotulo=clave;$('musc').textContent='';
+ if(!musculos)return;const t=textoMusculos(name),a=document.createElement('div'),b=document.createElement('div');
+ a.textContent='🔴 '+t.principal;a.style.fontWeight=600;b.className='mut';b.textContent=t.ayuda?'Ayudan: '+t.ayuda:'';$('musc').append(a,b);
+}
 /* girar la figura deslizando el dedo (arriba y abajo sigue moviendo la pantalla) */
 let dedo=null;
 $('doll').onpointerdown=e=>{const n=$('exName').textContent.replace('Siguiente: ','');dedo={id:e.pointerId,x:e.clientX,v:vista??EJ[n]?.v??0};$('doll').setPointerCapture(e.pointerId)};
@@ -254,7 +291,8 @@ function frame(ms){
  const name=cfg.items[st?st.i:Math.min(sel,cfg.items.length-1)].ex;
  const moving=!calm&&(!st?!plan.length||$('run').hidden:st.type==='work'&&running);
  const it=cfg.items[st?st.i:Math.min(sel,cfg.items.length-1)];
- Muneca.dibuja(name,moving?(1-Math.cos(ms/EJ[name].s*Math.PI))/2:0,chica,vista,it.manos||2);
+ Muneca.dibuja(name,moving?(1-Math.cos(ms/EJ[name].s*Math.PI))/2:0,chica,vista,it.manos||2,1,musculos);
+ escribe(name);
  $('exName').textContent=st&&st.type!=='work'?'Siguiente: '+name:name;
 }
 const draft=read('crono.borrador',null);if(draft?.items?.length)Object.assign(cfg,draft);
